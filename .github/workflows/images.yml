@@ -25,7 +25,8 @@ concurrency:
 
 env:
   IMAGE_PREFIX: ghcr.io/ifran-project
-  IMAGES: oai-gnb-csi oai-gnb-aw2s oai-gnb-aw2s-csi oai-gnb-fhi72-csi
+  # oai-gnb-fhi72-csi last: its presence in GHCR tells that the build was published
+  IMAGES: oai-gnb-csi oai-gnb-aw2s oai-gnb-aw2s-csi oai-gnb-fhi72 oai-gnb-fhi72-csi
 
 jobs:
   build:

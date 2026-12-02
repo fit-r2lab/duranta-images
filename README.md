@@ -7,10 +7,13 @@ official images (`oaisoftwarealliance/*`) do not provide:
 | --- | --- | --- |
 | `oai-gnb-csi` | gNB/DU/CU (USRP, RF simulator) with the CSI logger | public |
 | `oai-gnb-fhi72-csi` | gNB/DU for O-RAN 7.2 RUs (Benetel) with the CSI logger | public |
+| `oai-gnb-fhi72` | the same gNB/DU without the CSI logger: OAI patches and DPDK of this recipe | public |
 | `oai-gnb-aw2s` | gNB for the AW2S RRUs | private (holds the proprietary `libori.so`) |
 | `oai-gnb-aw2s-csi` | gNB for the AW2S RRUs with the CSI logger | private (holds the proprietary `libori.so`) |
 
-The other images (`oai-gnb`, `oai-gnb-fhi72`, `oai-nr-cuup`, `oai-nr-ue`) are the official ones.
+The other images (`oai-gnb`, `oai-nr-cuup`, `oai-nr-ue`) are the official ones. `oai-gnb-fhi72` is published as well,
+since the CSI logger always runs in `oai-gnb-fhi72-csi`: NADOR gives a 7.2 radio that does not log CSI the image
+without `-csi`, with the same tag, and two DUs of a scenario then run the same build (patches, DPDK).
 
 ## Recipe
 
@@ -21,7 +24,7 @@ This repository holds only what changes the OAI build; it clones Duranta at the 
 | `recipe.env` | OAI repository, CSI logger repository and its pinned commit (`CSI_REF`) |
 | `patches/oai/` | OAI source patches |
 | `patches/docker/` | Changes to the OAI Ubuntu Dockerfiles (`docker/Dockerfile.*.ubuntu`) |
-| `build.sh` | Clones, patches and builds the four images |
+| `build.sh` | Clones, patches and builds the images |
 
 The CSI Dockerfiles and patch scripts come from [oai-csi-logging](https://github.com/turletti/oai-csi-logging) at
 `CSI_REF`. Each patch starts with the reason of its changes. A patch already present in the tag is skipped; a patch
@@ -42,9 +45,9 @@ OAI Dockerfiles (`ran-base:latest`, `ran-build:latest`, ...).
 The workflow [`images.yml`](.github/workflows/images.yml) runs every night, on a push to `main` and on demand (Actions >
 Build and publish images > Run workflow, with an optional Duranta tag; empty: the latest weekly tag). It does nothing
 when the images of that tag were already published from the same commit, so the nightly run builds each new Duranta
-tag once, and a push to `main` rebuilds the latest tag with the new recipe. It builds the four images
-with `build.sh`, pushes them to GHCR and saves a publication record (Duranta tag, commit of this repository,
-`CSI_REF`, digest of each image) as a workflow artifact.
+tag once, and a push to `main` rebuilds the latest tag with the new recipe. It builds the images with `build.sh`,
+pushes them to GHCR and saves a publication record (Duranta tag, commit of this repository, `CSI_REF`, digest of each
+image) as a workflow artifact.
 
 Each image is tagged `<Duranta tag>-sha-<commit of this repository>`, e.g. `oai-gnb-fhi72-csi:2026.w48-sha-<commit>`:
 a tag never moves. Use that tag, or the digest of the record, to select an exact image.

@@ -1,6 +1,8 @@
 #!/bin/bash
 # Build the R2Lab Duranta images that the official ones (oaisoftwarealliance/*) do not provide:
 #   oai-gnb-csi, oai-gnb-fhi72-csi        CSI logger (oai-csi-logging)
+#   oai-gnb-fhi72                         7.2 gNB/DU without CSI logger, same build as oai-gnb-fhi72-csi (NADOR gives
+#                                         it to the 7.2 radios that do not log CSI)
 #   oai-gnb-aw2s, oai-gnb-aw2s-csi        AW2S RRUs (proprietary libori.so, never in this repository)
 #
 # Usage: build.sh RAN_TAG IMAGE_PREFIX IMAGE_TAG
@@ -91,6 +93,8 @@ final oai-gnb-csi oai-gnb-csi Dockerfile.gNB.csi.ubuntu --no-cache
 final oai-gnb-aw2s oai-gnb-aw2s Dockerfile.gNB.aw2s.ubuntu
 final oai-gnb-aw2s-csi oai-gnb-aw2s-csi Dockerfile.gNB.aw2s.csi.ubuntu
 build ran-build-fhi72 ran-build-fhi72:latest Dockerfile.build.fhi72.ubuntu --no-cache
+# The final stage of the OAI Dockerfile.gNB.fhi72.ubuntu is named oai-gnb
+final oai-gnb-fhi72 oai-gnb Dockerfile.gNB.fhi72.ubuntu --no-cache
 build ran-build-fhi72-csi ran-build-fhi72-csi:latest Dockerfile.build.fhi72.csi.ubuntu --no-cache
 final oai-gnb-fhi72-csi oai-gnb-fhi72-csi Dockerfile.gNB.fhi72.csi.ubuntu --no-cache
-echo "[INFO] Build complete: $IMAGE_PREFIX/{oai-gnb-csi,oai-gnb-aw2s,oai-gnb-aw2s-csi,oai-gnb-fhi72-csi}:$IMAGE_TAG"
+echo "[INFO] Build complete: $IMAGE_PREFIX/{oai-gnb-csi,oai-gnb-aw2s,oai-gnb-aw2s-csi,oai-gnb-fhi72,oai-gnb-fhi72-csi}:$IMAGE_TAG"

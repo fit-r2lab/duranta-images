@@ -74,7 +74,8 @@ jobs:
           source recipe.env
           python3 - <<'PY'
           import json, os, subprocess
-          from datetime import UTC, datetime
+          # Python 3.9 on the runner host (Rocky 9): no datetime.UTC
+          from datetime import datetime, timezone
           from pathlib import Path
 
           images = {}
@@ -89,7 +90,7 @@ jobs:
               "source_commit": os.environ["GITHUB_SHA"],
               "source_change": subprocess.check_output(["git", "log", "-1", "--format=%s"], text=True).strip(),
               "csi_ref": os.environ["CSI_REF"],
-              "published_at": datetime.now(UTC).isoformat(),
+              "published_at": datetime.now(timezone.utc).isoformat(),
               "images": images,
           }
           Path("build-record.json").write_text(json.dumps(record, indent=2) + "\n")

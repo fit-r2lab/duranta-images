@@ -1,0 +1,43 @@
+NR MAC: reuse the HARQ precoder on DL retransmissions
+
+Since commit 8ed54d7 ("Refactor DL scheduler into staged pipeline with
+pluggable function pointers", first tag 2026.w21), nr_dl_ri_pmi_select_default()
+takes the number of layers of a DL retransmission from the HARQ process but
+recomputes pm_index with get_pm_index(), i.e. by decoding the PMI fields of the
+LATEST CSI report with the HARQ number of layers. When the RI of that report
+differs from the one used for the initial transmission, the PMI fields are
+misinterpreted: the precoder is wrong, or pm_index exceeds the codebook table
+(e.g. 4 ports, 4 layers, latest report RI=1 with x2=2, i11=7 -> pm_index 129
+while the table holds 128 entries), which leads to an out-of-bounds read and to
+"Assertion (pmi == pmi_pdu->pm_idx) failed!" in do_txdataF() (nr_dlsch.c).
+
+Before 8ed54d7, allocate_dl_retransmission() always used a consistent
+(layers, pm_index) pair. This patch restores consistency by reusing the
+pm_index stored in the HARQ process at the initial transmission
+(harq->sched_pdsch = *sched_pdsch). DCI format 1_0 keeps the identity matrix,
+as get_pm_index() does.
+
+Base: f8f769592a7030be88ede4bb5ca66fa1ca6a80e0 (2026.w40). git apply ignores
+this header and starts at the "diff --git" line.
+
+diff --git a/openair2/LAYER2/NR_MAC_gNB/gNB_scheduler_dlsch_default_policies.c b/openair2/LAYER2/NR_MAC_gNB/gNB_scheduler_dlsch_default_policies.c
+index 9d765c8e8..4e51387a9 100644
+--- a/openair2/LAYER2/NR_MAC_gNB/gNB_scheduler_dlsch_default_policies.c
++++ b/openair2/LAYER2/NR_MAC_gNB/gNB_scheduler_dlsch_default_policies.c
+@@ -36,9 +36,13 @@ void nr_dl_ri_pmi_select_default(const nr_cell_sched_t *cell, nr_dl_candidate_t
+     NR_UE_sched_ctrl_t *sched_ctrl = &cand->UE->UE_sched_ctrl;
+     NR_UE_DL_BWP_t *dl_bwp = &cand->UE->current_DL_BWP;
+     if (cand->is_retx) {
+-      cand->sched_pdsch.nrOfLayers = sched_ctrl->harq_processes[cand->retx_harq_pid].sched_pdsch.nrOfLayers;
+-      cand->sched_pdsch.pm_index =
+-          get_pm_index(cell, cand->UE, dl_bwp->dci_format, cand->sched_pdsch.nrOfLayers, cell->radio_config.pdsch_AntennaPorts.XP);
++      const NR_sched_pdsch_t *harq_pdsch = &sched_ctrl->harq_processes[cand->retx_harq_pid].sched_pdsch;
++      cand->sched_pdsch.nrOfLayers = harq_pdsch->nrOfLayers;
++      // Reuse the precoder of the initial transmission: the latest CSI report may
++      // carry a different RI, so its PMI fields cannot be decoded with the HARQ
++      // number of layers (wrong precoder, or pm_index beyond the codebook table).
++      // DCI 1_0 keeps the identity matrix, as get_pm_index() does.
++      cand->sched_pdsch.pm_index = dl_bwp->dci_format == NR_DL_DCI_FORMAT_1_0 ? 0 : harq_pdsch->pm_index;
+     } else {
+       cand->sched_pdsch.nrOfLayers = cand->csi_ri + 1;
+       cand->sched_pdsch.pm_index = cand->csi_pm_index;

@@ -8,8 +8,8 @@ official images (`oaisoftwarealliance/*`) do not provide:
 | `oai-gnb-csi` | gNB/DU/CU (USRP, RF simulator) with the CSI logger | public |
 | `oai-gnb-fhi72-csi` | gNB/DU for O-RAN 7.2 RUs (Benetel) with the CSI logger | public |
 | `oai-gnb-fhi72` | the same gNB/DU without the CSI logger: OAI patches and DPDK of this recipe | public |
-| `oai-gnb-aw2s` | gNB for the AW2S RRUs | private (holds the proprietary `libori.so`) |
-| `oai-gnb-aw2s-csi` | gNB for the AW2S RRUs with the CSI logger | private (holds the proprietary `libori.so`) |
+| `oai-gnb-aw2s` | gNB for the AW2S RRUs | built, not published (holds the proprietary `libori.so`) |
+| `oai-gnb-aw2s-csi` | gNB for the AW2S RRUs with the CSI logger | built, not published (holds the proprietary `libori.so`) |
 
 The other images (`oai-gnb`, `oai-nr-cuup`, `oai-nr-ue`) are the official ones. `oai-gnb-fhi72` is published as well,
 since the CSI logger always runs in `oai-gnb-fhi72-csi`: NADOR gives a 7.2 radio that does not log CSI the image
@@ -65,17 +65,7 @@ the build cache older than 7 days from the host.
 
 ### Package visibility
 
-GHCR creates each package private at its first push. Then, once, in the package settings (organization > Packages >
-package > Package settings):
-
-- `oai-gnb-csi`, `oai-gnb-fhi72-csi`: Change visibility > Public;
-- `oai-gnb-aw2s`, `oai-gnb-aw2s-csi`: keep Private (they hold the proprietary `libori.so`).
-
-The cluster pulls the private images with an image pull secret: a read-only token (`read:packages`) of an account
-with read access to these two packages only, stored once by an administrator in each namespace that deploys the AW2S
-gNB, and named in the `imagePullSecrets` value of the OAI charts:
-
-```bash
-kubectl -n <namespace> create secret docker-registry duranta-images-pull \
-  --docker-server=ghcr.io --docker-username=<account> --docker-password=<token>
-```
+The packages that this workflow creates in GHCR came out public (2026-12-02, linked to this public repository by the
+`org.opencontainers.image.source` label), and a public package cannot be made private again. The AW2S images, which
+hold the proprietary `libori.so`, are therefore built but not pushed (`UNPUBLISHED_IMAGES` of the workflow) until a
+private publication is in place.

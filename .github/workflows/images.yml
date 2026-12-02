@@ -25,8 +25,11 @@ concurrency:
 
 env:
   IMAGE_PREFIX: ghcr.io/ifran-project
-  # oai-gnb-fhi72-csi last: its presence in GHCR tells that the build was published
-  IMAGES: oai-gnb-csi oai-gnb-aw2s oai-gnb-aw2s-csi oai-gnb-fhi72 oai-gnb-fhi72-csi
+  # Published images; oai-gnb-fhi72-csi last: its presence in GHCR tells that the build was published
+  IMAGES: oai-gnb-csi oai-gnb-fhi72 oai-gnb-fhi72-csi
+  # Built but never pushed: they hold the proprietary AW2S library, and the packages that this workflow creates in
+  # GHCR are public (oai-gnb-aw2s and oai-gnb-aw2s-csi were, at their first push of 2026-12-02)
+  UNPUBLISHED_IMAGES: oai-gnb-aw2s oai-gnb-aw2s-csi
 
 jobs:
   build:
@@ -111,6 +114,6 @@ jobs:
       - name: Clean up
         if: always()
         run: |
-          for i in $IMAGES; do docker rmi "$IMAGE_PREFIX/$i:$IMAGE_TAG" || true; done
+          for i in $IMAGES $UNPUBLISHED_IMAGES; do docker rmi "$IMAGE_PREFIX/$i:$IMAGE_TAG" || true; done
           rm -rf "$RUNNER_TEMP/duranta-images-work"
           docker builder prune --force --filter until=168h

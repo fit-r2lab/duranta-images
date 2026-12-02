@@ -71,7 +71,10 @@ jobs:
         if: env.PUBLISHED != 'true'
         run: |
           for i in $IMAGES; do docker push "$IMAGE_PREFIX/$i:$IMAGE_TAG"; done
+          # export CSI_REF (and the other recipe values) to the Python script
+          set -a
           source recipe.env
+          set +a
           python3 - <<'PY'
           import json, os, subprocess
           # Python 3.9 on the runner host (Rocky 9): no datetime.UTC

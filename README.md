@@ -39,8 +39,10 @@ OAI Dockerfiles (`ran-base:latest`, `ran-build:latest`, ...).
 
 ## Publication
 
-The workflow [`images.yml`](.github/workflows/images.yml) runs on a push to `main` and on demand (Actions > Build and
-publish images > Run workflow, with an optional Duranta tag; empty: the latest weekly tag). It builds the four images
+The workflow [`images.yml`](.github/workflows/images.yml) runs every night, on a push to `main` and on demand (Actions >
+Build and publish images > Run workflow, with an optional Duranta tag; empty: the latest weekly tag). It does nothing
+when the images of that tag were already published from the same commit, so the nightly run builds each new Duranta
+tag once, and a push to `main` rebuilds the latest tag with the new recipe. It builds the four images
 with `build.sh`, pushes them to GHCR and saves a publication record (Duranta tag, commit of this repository,
 `CSI_REF`, digest of each image) as a workflow artifact.
 

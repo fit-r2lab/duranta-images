@@ -4,6 +4,9 @@ name: Build and publish images
 on:
   push:
     branches: [main]
+  # Every night: build the latest Duranta weekly tag once it appears (tags come out at irregular times)
+  schedule:
+    - cron: "17 3 * * *"
   workflow_dispatch:
     inputs:
       ran_tag:
@@ -43,19 +46,29 @@ jobs:
           [[ "$RAN_TAG" =~ ^[0-9]{4}\.w[0-9]{2}$ ]] || { echo "::error::Invalid Duranta tag '$RAN_TAG'"; exit 1; }
           echo "RAN_TAG=$RAN_TAG" >> "$GITHUB_ENV"
           echo "IMAGE_TAG=$RAN_TAG-sha-$GITHUB_SHA" >> "$GITHUB_ENV"
-      - name: Build images
-        env:
-          LIBORI_SO: ${{ vars.LIBORI_SO || '/opt/duranta-images/libori.so' }}
-          RECIPE_SOURCE: https://github.com/${{ github.repository }}
-          WORK: ${{ runner.temp }}/duranta-images-work
-        run: ./build.sh "$RAN_TAG" "$IMAGE_PREFIX" "$IMAGE_TAG"
       - name: Log in to GHCR
         uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # A tag never moves: nothing to do when this Duranta tag was already published from this commit
+      # (oai-gnb-fhi72-csi is pushed last)
+      - name: Check whether the images are published
+        run: |
+          if docker manifest inspect "$IMAGE_PREFIX/oai-gnb-fhi72-csi:$IMAGE_TAG" > /dev/null 2>&1; then
+            echo "::notice::$IMAGE_TAG already published, nothing to build"
+            echo "PUBLISHED=true" >> "$GITHUB_ENV"
+          fi
+      - name: Build images
+        if: env.PUBLISHED != 'true'
+        env:
+          LIBORI_SO: ${{ vars.LIBORI_SO || '/opt/duranta-images/libori.so' }}
+          RECIPE_SOURCE: https://github.com/${{ github.repository }}
+          WORK: ${{ runner.temp }}/duranta-images-work
+        run: ./build.sh "$RAN_TAG" "$IMAGE_PREFIX" "$IMAGE_TAG"
       - name: Publish and record images
+        if: env.PUBLISHED != 'true'
         run: |
           for i in $IMAGES; do docker push "$IMAGE_PREFIX/$i:$IMAGE_TAG"; done
           source recipe.env
@@ -83,6 +96,7 @@ jobs:
           PY
           cat build-record.json
       - name: Save publication record
+        if: env.PUBLISHED != 'true'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: images-${{ env.RAN_TAG }}-${{ github.sha }}

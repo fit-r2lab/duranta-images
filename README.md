@@ -36,3 +36,41 @@ Build by hand, on a host with Docker (BuildKit), git and enough disk:
 
 Do not run two builds at the same time in the same Docker daemon: the intermediate images keep the names used in the
 OAI Dockerfiles (`ran-base:latest`, `ran-build:latest`, ...).
+
+## Publication
+
+The workflow [`images.yml`](.github/workflows/images.yml) runs on a push to `main` and on demand (Actions > Build and
+publish images > Run workflow, with an optional Duranta tag; empty: the latest weekly tag). It builds the four images
+with `build.sh`, pushes them to GHCR and saves a publication record (Duranta tag, commit of this repository,
+`CSI_REF`, digest of each image) as a workflow artifact.
+
+Each image is tagged `<Duranta tag>-sha-<commit of this repository>`, e.g. `oai-gnb-fhi72-csi:2026.w48-sha-<commit>`:
+a tag never moves. Use that tag, or the digest of the record, to select an exact image.
+
+### Runner
+
+The build needs more disk and time than a GitHub-hosted runner gives, so it runs on a self-hosted runner with the
+label `duranta-build`, on a testbed host with Docker (BuildKit), git and python3. There is no `pull_request` trigger:
+no code from a fork runs on this host. The runner is registered on this repository (Settings > Actions > Runners),
+so that no other repository of the organization uses it.
+
+The runner user must be in the `docker` group, and `libori.so` must be readable by it at `/opt/duranta-images/libori.so`
+(or at the path of the repository variable `LIBORI_SO`). After each build the workflow removes the pushed images and
+the build cache older than 7 days from the host.
+
+### Package visibility
+
+GHCR creates each package private at its first push. Then, once, in the package settings (organization > Packages >
+package > Package settings):
+
+- `oai-gnb-csi`, `oai-gnb-fhi72-csi`: Change visibility > Public;
+- `oai-gnb-aw2s`, `oai-gnb-aw2s-csi`: keep Private (they hold the proprietary `libori.so`).
+
+The cluster pulls the private images with an image pull secret: a read-only token (`read:packages`) of an account
+with read access to these two packages only, stored once by an administrator in each namespace that deploys the AW2S
+gNB, and named in the `imagePullSecrets` value of the OAI charts:
+
+```bash
+kubectl -n <namespace> create secret docker-registry duranta-images-pull \
+  --docker-server=ghcr.io --docker-username=<account> --docker-password=<token>
+```

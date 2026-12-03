@@ -27,9 +27,11 @@ env:
   IMAGE_PREFIX: ghcr.io/ifran-project
   # Published images; oai-gnb-fhi72-csi last: its presence in GHCR tells that the build was published
   IMAGES: oai-gnb-csi oai-gnb-fhi72 oai-gnb-fhi72-csi
-  # Built but never pushed: they hold the proprietary AW2S library, and the packages that this workflow creates in
-  # GHCR are public (oai-gnb-aw2s and oai-gnb-aw2s-csi were, at their first push of 2026-12-02)
-  UNPUBLISHED_IMAGES: oai-gnb-aw2s oai-gnb-aw2s-csi
+  # They hold the proprietary AW2S library: pushed only to the R2Lab registry, which answers only inside the Inria and
+  # private networks (anonymous pulls from the testbed, pushes with the R2LAB_REGISTRY_* secrets)
+  R2LAB_REGISTRY: images.theblueprintfactory.org
+  R2LAB_PREFIX: images.theblueprintfactory.org/r2lab
+  R2LAB_IMAGES: oai-gnb-aw2s oai-gnb-aw2s-csi
 
 jobs:
   build:
@@ -56,6 +58,12 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Log in to the R2Lab registry
+        uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4
+        with:
+          registry: ${{ env.R2LAB_REGISTRY }}
+          username: ${{ secrets.R2LAB_REGISTRY_USER }}
+          password: ${{ secrets.R2LAB_REGISTRY_PASSWORD }}
       # A tag never moves: nothing to do when this Duranta tag was already published from this commit
       # (oai-gnb-fhi72-csi is pushed last)
       - name: Check whether the images are published
@@ -74,6 +82,11 @@ jobs:
       - name: Publish and record images
         if: env.PUBLISHED != 'true'
         run: |
+          # R2Lab registry first: oai-gnb-fhi72-csi, pushed last, tells that the whole build was published
+          for i in $R2LAB_IMAGES; do
+            docker tag "$IMAGE_PREFIX/$i:$IMAGE_TAG" "$R2LAB_PREFIX/$i:$IMAGE_TAG"
+            docker push "$R2LAB_PREFIX/$i:$IMAGE_TAG"
+          done
           for i in $IMAGES; do docker push "$IMAGE_PREFIX/$i:$IMAGE_TAG"; done
           # export CSI_REF (and the other recipe values) to the Python script
           set -a
@@ -86,8 +99,10 @@ jobs:
           from pathlib import Path
 
           images = {}
-          for name in os.environ["IMAGES"].split():
-              ref = f'{os.environ["IMAGE_PREFIX"]}/{name}:{os.environ["IMAGE_TAG"]}'
+          prefixes = {name: os.environ["IMAGE_PREFIX"] for name in os.environ["IMAGES"].split()}
+          prefixes.update({name: os.environ["R2LAB_PREFIX"] for name in os.environ["R2LAB_IMAGES"].split()})
+          for name, prefix in prefixes.items():
+              ref = f'{prefix}/{name}:{os.environ["IMAGE_TAG"]}'
               digests = subprocess.check_output(
                   ["docker", "image", "inspect", "--format", "{{json .RepoDigests}}", ref], text=True)
               images[name] = {"tag": ref, "digest": [d for d in json.loads(digests) if d.startswith(ref.split(":")[0])][0]}
@@ -114,6 +129,7 @@ jobs:
       - name: Clean up
         if: always()
         run: |
-          for i in $IMAGES $UNPUBLISHED_IMAGES; do docker rmi "$IMAGE_PREFIX/$i:$IMAGE_TAG" || true; done
+          for i in $IMAGES $R2LAB_IMAGES; do docker rmi "$IMAGE_PREFIX/$i:$IMAGE_TAG" || true; done
+          for i in $R2LAB_IMAGES; do docker rmi "$R2LAB_PREFIX/$i:$IMAGE_TAG" || true; done
           rm -rf "$RUNNER_TEMP/duranta-images-work"
           docker builder prune --force --filter until=168h

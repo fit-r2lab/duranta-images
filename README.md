@@ -8,8 +8,8 @@ official images (`oaisoftwarealliance/*`) do not provide:
 | `oai-gnb-csi` | gNB/DU/CU (USRP, RF simulator) with the CSI logger | public |
 | `oai-gnb-fhi72-csi` | gNB/DU for O-RAN 7.2 RUs (Benetel) with the CSI logger | public |
 | `oai-gnb-fhi72` | the same gNB/DU without the CSI logger: OAI patches and DPDK of this recipe | public |
-| `oai-gnb-aw2s` | gNB for the AW2S RRUs | built, not published (holds the proprietary `libori.so`) |
-| `oai-gnb-aw2s-csi` | gNB for the AW2S RRUs with the CSI logger | built, not published (holds the proprietary `libori.so`) |
+| `oai-gnb-aw2s` | gNB for the AW2S RRUs | R2Lab registry only (holds the proprietary `libori.so`) |
+| `oai-gnb-aw2s-csi` | gNB for the AW2S RRUs with the CSI logger | R2Lab registry only (holds the proprietary `libori.so`) |
 
 The other images (`oai-gnb`, `oai-nr-cuup`, `oai-nr-ue`) are the official ones. `oai-gnb-fhi72` is published as well,
 since the CSI logger always runs in `oai-gnb-fhi72-csi`: NADOR gives a 7.2 radio that does not log CSI the image
@@ -46,7 +46,8 @@ The workflow [`images.yml`](.github/workflows/images.yml) runs every night, on a
 Build and publish images > Run workflow, with an optional Duranta tag; empty: the latest weekly tag). It does nothing
 when the images of that tag were already published from the same commit, so the nightly run builds each new Duranta
 tag once, and a push to `main` rebuilds the latest tag with the new recipe. It builds the images with `build.sh`,
-pushes them to GHCR and saves a publication record (Duranta tag, commit of this repository, `CSI_REF`, digest of each
+pushes them (public images to `ghcr.io/ifran-project`, AW2S images to `images.theblueprintfactory.org/r2lab`, see
+Package visibility) and saves a publication record (Duranta tag, commit of this repository, `CSI_REF`, digest of each
 image) as a workflow artifact.
 
 Each image is tagged `<Duranta tag>-sha-<commit of this repository>`, e.g. `oai-gnb-fhi72-csi:2026.w48-sha-<commit>`:
@@ -65,7 +66,9 @@ the build cache older than 7 days from the host.
 
 ### Package visibility
 
-The packages that this workflow creates in GHCR came out public (2026-12-02, linked to this public repository by the
+The packages that this workflow creates in GHCR are public (linked to this public repository by the
 `org.opencontainers.image.source` label), and a public package cannot be made private again. The AW2S images, which
-hold the proprietary `libori.so`, are therefore built but not pushed (`UNPUBLISHED_IMAGES` of the workflow) until a
-private publication is in place.
+hold the proprietary `libori.so`, therefore go only to the R2Lab registry `images.theblueprintfactory.org/r2lab`, which
+answers only inside the Inria and private networks: the testbed nodes pull them without credentials, e.g.
+`images.theblueprintfactory.org/r2lab/oai-gnb-aw2s:2026.w48-sha-<commit>`. The workflow pushes them with the repository
+secrets `R2LAB_REGISTRY_USER` and `R2LAB_REGISTRY_PASSWORD` (Settings > Secrets and variables > Actions).

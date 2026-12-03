@@ -46,9 +46,9 @@ The workflow [`images.yml`](.github/workflows/images.yml) runs every night, on a
 Build and publish images > Run workflow, with an optional Duranta tag; empty: the latest weekly tag). It does nothing
 when the images of that tag were already published from the same commit, so the nightly run builds each new Duranta
 tag once, and a push to `main` rebuilds the latest tag with the new recipe. It builds the images with `build.sh`,
-pushes them (public images to `ghcr.io/ifran-project`, AW2S images to `images.theblueprintfactory.org/r2lab`, see
-Package visibility) and saves a publication record (Duranta tag, commit of this repository, `CSI_REF`, digest of each
-image) as a workflow artifact.
+pushes them (public images to `ghcr.io/ifran-project`, AW2S images to `images.theblueprintfactory.org/r2lab/duranta`,
+see Package visibility) and saves a publication record (Duranta tag, commit of this repository, `CSI_REF`, digest of
+each image) as a workflow artifact.
 
 Each image is tagged `<Duranta tag>-sha-<commit of this repository>`, e.g. `oai-gnb-fhi72-csi:2026.w48-sha-<commit>`:
 a tag never moves. Use that tag, or the digest of the record, to select an exact image.
@@ -68,7 +68,8 @@ the build cache older than 7 days from the host.
 
 The packages that this workflow creates in GHCR are public (linked to this public repository by the
 `org.opencontainers.image.source` label), and a public package cannot be made private again. The AW2S images, which
-hold the proprietary `libori.so`, therefore go only to the R2Lab registry `images.theblueprintfactory.org/r2lab`, which
-answers only inside the Inria and private networks: the testbed nodes pull them without credentials, e.g.
-`images.theblueprintfactory.org/r2lab/oai-gnb-aw2s:2026.w48-sha-<commit>`. The workflow pushes them with the repository
-secrets `R2LAB_REGISTRY_USER` and `R2LAB_REGISTRY_PASSWORD` (Settings > Secrets and variables > Actions).
+hold the proprietary `libori.so`, therefore go only to the R2Lab registry, under
+`images.theblueprintfactory.org/r2lab/duranta`, which answers only inside the Inria and private networks: the testbed
+nodes pull them without credentials, e.g. `images.theblueprintfactory.org/r2lab/duranta/oai-gnb-aw2s:2026.w48-sha-<commit>`.
+The workflow pushes them with the repository secrets `R2LAB_REGISTRY_USER` and `R2LAB_REGISTRY_PASSWORD` (Settings >
+Secrets and variables > Actions).

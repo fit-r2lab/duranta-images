@@ -30,7 +30,7 @@ env:
   # They hold the proprietary AW2S library: pushed only to the R2Lab registry, which answers only inside the Inria and
   # private networks (anonymous pulls from the testbed, pushes with the R2LAB_REGISTRY_* secrets)
   R2LAB_REGISTRY: images.theblueprintfactory.org
-  R2LAB_PREFIX: images.theblueprintfactory.org/r2lab
+  R2LAB_PREFIX: images.theblueprintfactory.org/r2lab/duranta
   R2LAB_IMAGES: oai-gnb-aw2s oai-gnb-aw2s-csi
 
 jobs:

@@ -54,12 +54,15 @@ for p in "$RECIPE_DIR"/patches/oai/*.patch; do apply_patch "$p"; done
 for p in "$RECIPE_DIR"/patches/docker/*.patch; do apply_patch "$p"; done
 git diff --stat
 
-# CSI logger: Dockerfiles, sources and patch scripts, at the root of the build context
+# CSI logger: build Dockerfiles, sources and patch scripts, at the root of the build context
 cp "$CSI/docker/Dockerfile.build.csi.v3.ubuntu" docker/Dockerfile.build.csi.ubuntu
-cp "$CSI/docker/Dockerfile.gNB.csi.v3.ubuntu" docker/Dockerfile.gNB.csi.ubuntu
-cp "$CSI/docker/Dockerfile.gNB.aw2s.csi.v3.ubuntu" docker/Dockerfile.gNB.aw2s.csi.ubuntu
 cp "$CSI/docker/Dockerfile.build.fhi72.csi.v3.ubuntu" docker/Dockerfile.build.fhi72.csi.ubuntu
-cp "$CSI/docker/Dockerfile.gNB.fhi72.csi.v3.ubuntu" docker/Dockerfile.gNB.fhi72.csi.ubuntu
+# Final CSI images: generated from the OAI Dockerfiles of RAN_TAG (after the Docker patches above), so that they follow
+# their runtime packages and library versions
+make_csi() { python3 "$CSI/docker/make_csi_dockerfile.py" "docker/$1" "docker/$2" --build-image "$3" --target "$4"; }
+make_csi Dockerfile.gNB.ubuntu Dockerfile.gNB.csi.ubuntu ran-build-csi oai-gnb-csi
+make_csi Dockerfile.gNB.aw2s.ubuntu Dockerfile.gNB.aw2s.csi.ubuntu ran-build-csi oai-gnb-aw2s-csi
+make_csi Dockerfile.gNB.fhi72.ubuntu Dockerfile.gNB.fhi72.csi.ubuntu ran-build-fhi72-csi oai-gnb-fhi72-csi
 cp -r "$CSI/v3-flexible" .
 cp v3-flexible/patch_srs_ul_v3.sh v3-flexible/apply_csi_v3_cmake.sh v3-flexible/patch_csi_init_main_v3.sh .
 

@@ -82,12 +82,23 @@ jobs:
       - name: Publish and record images
         if: env.PUBLISHED != 'true'
         run: |
+          # GHCR may answer "unknown blob" when a layer is mounted from another package of the organization (new
+          # package, layer just pushed): pushing again then uploads it. The images are removed at the end of the job,
+          # so a failed push means a full rebuild.
+          push() {
+            for attempt in 1 2 3; do
+              docker push "$1" && return 0
+              echo "::warning::push of $1 failed (attempt $attempt/3)"
+              sleep 30
+            done
+            return 1
+          }
           # R2Lab registry first: oai-gnb-fhi72-csi, pushed last, tells that the whole build was published
           for i in $R2LAB_IMAGES; do
             docker tag "$IMAGE_PREFIX/$i:$IMAGE_TAG" "$R2LAB_PREFIX/$i:$IMAGE_TAG"
-            docker push "$R2LAB_PREFIX/$i:$IMAGE_TAG"
+            push "$R2LAB_PREFIX/$i:$IMAGE_TAG"
           done
-          for i in $IMAGES; do docker push "$IMAGE_PREFIX/$i:$IMAGE_TAG"; done
+          for i in $IMAGES; do push "$IMAGE_PREFIX/$i:$IMAGE_TAG"; done
           # export CSI_REF (and the other recipe values) to the Python script
           set -a
           source recipe.env

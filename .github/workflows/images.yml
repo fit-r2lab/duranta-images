@@ -26,7 +26,7 @@ concurrency:
 env:
   IMAGE_PREFIX: ghcr.io/ifran-project
   # Published images; oai-gnb-fhi72-csi last: its presence in GHCR tells that the build was published
-  IMAGES: oai-gnb-csi oai-gnb-fhi72 oai-gnb-fhi72-csi
+  IMAGES: oai-gnb oai-nr-cuup oai-gnb-csi oai-gnb-fhi72 oai-gnb-fhi72-csi
   # They hold the proprietary AW2S library: pushed only to the R2Lab registry, which answers only inside the Inria and
   # private networks (anonymous pulls from the testbed, pushes with the R2LAB_REGISTRY_* secrets)
   R2LAB_REGISTRY: images.theblueprintfactory.org

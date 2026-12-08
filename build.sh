@@ -4,6 +4,8 @@
 #   oai-gnb-fhi72                         7.2 gNB/DU without CSI logger, same build as oai-gnb-fhi72-csi (NADOR gives
 #                                         it to the 7.2 radios that do not log CSI)
 #   oai-gnb-aw2s, oai-gnb-aw2s-csi        AW2S RRUs (proprietary libori.so, never in this repository)
+#   oai-gnb, oai-nr-cuup                  gNB/CU-CP and CU-UP without CSI logger, from the same build: the split RAN
+#                                         of the test of the build (r2lab-experiments notebooks/ci-oai)
 #
 # Usage: build.sh RAN_TAG IMAGE_PREFIX IMAGE_TAG
 #   RAN_TAG       Duranta tag to build, e.g. 2026.w48
@@ -89,8 +91,10 @@ final() {
 
 for i in ran-base ran-build ran-build-csi ran-build-fhi72 ran-build-fhi72-csi; do docker rmi --force "$i:latest" || true; done
 build ran-base ran-base:latest Dockerfile.base.ubuntu --no-cache
-# ran-build: only for oai-gnb-aw2s (the AW2S transport is built on top of it)
+# ran-build: for oai-gnb, oai-nr-cuup and oai-gnb-aw2s (the AW2S transport is built on top of it)
 build ran-build ran-build:latest Dockerfile.build.ubuntu --no-cache
+final oai-gnb oai-gnb Dockerfile.gNB.ubuntu
+final oai-nr-cuup oai-nr-cuup Dockerfile.nr-cuup.ubuntu
 build ran-build-csi ran-build-csi:latest Dockerfile.build.csi.ubuntu --no-cache
 final oai-gnb-csi oai-gnb-csi Dockerfile.gNB.csi.ubuntu --no-cache
 final oai-gnb-aw2s oai-gnb-aw2s Dockerfile.gNB.aw2s.ubuntu
@@ -100,4 +104,4 @@ build ran-build-fhi72 ran-build-fhi72:latest Dockerfile.build.fhi72.ubuntu --no-
 final oai-gnb-fhi72 oai-gnb Dockerfile.gNB.fhi72.ubuntu --no-cache
 build ran-build-fhi72-csi ran-build-fhi72-csi:latest Dockerfile.build.fhi72.csi.ubuntu --no-cache
 final oai-gnb-fhi72-csi oai-gnb-fhi72-csi Dockerfile.gNB.fhi72.csi.ubuntu --no-cache
-echo "[INFO] Build complete: $IMAGE_PREFIX/{oai-gnb-csi,oai-gnb-aw2s,oai-gnb-aw2s-csi,oai-gnb-fhi72,oai-gnb-fhi72-csi}:$IMAGE_TAG"
+echo "[INFO] Build complete: $IMAGE_PREFIX/{oai-gnb,oai-nr-cuup,oai-gnb-csi,oai-gnb-aw2s,oai-gnb-aw2s-csi,oai-gnb-fhi72,oai-gnb-fhi72-csi}:$IMAGE_TAG"

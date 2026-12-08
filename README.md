@@ -10,8 +10,9 @@ official images (`oaisoftwarealliance/*`) do not provide:
 | `oai-gnb-fhi72` | the same gNB/DU without the CSI logger: OAI patches and DPDK of this recipe | public |
 | `oai-gnb-aw2s` | gNB for the AW2S RRUs | R2Lab registry only (holds the proprietary `libori.so`) |
 | `oai-gnb-aw2s-csi` | gNB for the AW2S RRUs with the CSI logger | R2Lab registry only (holds the proprietary `libori.so`) |
+| `oai-gnb`, `oai-nr-cuup` | gNB/CU-CP and CU-UP without the CSI logger, from the same build (split RAN of the test of the build) | public |
 
-The other images (`oai-gnb`, `oai-nr-cuup`, `oai-nr-ue`) are the official ones. `oai-gnb-fhi72` is published as well,
+`oai-nr-ue` is the official one. `oai-gnb-fhi72` is published as well,
 since the CSI logger always runs in `oai-gnb-fhi72-csi`: NADOR gives a 7.2 radio that does not log CSI the image
 without `-csi`, with the same tag, and two DUs of a scenario then run the same build (patches, DPDK).
 

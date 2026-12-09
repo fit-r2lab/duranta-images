@@ -4,9 +4,8 @@ name: Build and publish images
 on:
   push:
     branches: [main]
-  # Every night: build the latest Duranta weekly tag once it appears (tags come out at irregular times)
-  schedule:
-    - cron: "17 3 * * *"
+  # Every night at 03:17 UTC, the systemd timer duranta-images-dispatch of the runner VM starts this workflow (no
+  # input: the latest Duranta weekly tag, built once it appears). Not a schedule trigger: GitHub skips some of its runs.
   workflow_dispatch:
     inputs:
       ran_tag:

@@ -1,6 +1,6 @@
 name: Build and publish images
 
-# Self-hosted runner (Docker daemon of a testbed host): no pull_request trigger, so that no code from a fork runs on it.
+# Self-hosted runner (VM duranta-builder on sopnode-w1): no pull_request trigger, so that no code from a fork runs on it.
 on:
   push:
     branches: [main]
@@ -104,7 +104,7 @@ jobs:
           set +a
           python3 - <<'PY'
           import json, os, subprocess
-          # Python 3.9 on the runner host (Rocky 9): no datetime.UTC
+          # timezone.utc rather than datetime.UTC (Python 3.11+): the script runs on older Python 3 too
           from datetime import datetime, timezone
           from pathlib import Path
 
@@ -135,7 +135,7 @@ jobs:
           name: images-${{ env.RAN_TAG }}-${{ github.sha }}
           path: build-record.json
           retention-days: 90
-      # The images are in GHCR: free the disk of the testbed host (kubelet removes images above 85 % of /home)
+      # The images are published: free the disk of the runner VM
       - name: Clean up
         if: always()
         run: |

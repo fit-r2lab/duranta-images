@@ -23,7 +23,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  IMAGE_PREFIX: ghcr.io/ifran-project
+  IMAGE_PREFIX: ghcr.io/fit-r2lab
   # Published images; oai-gnb-fhi72-csi last: its presence in GHCR tells that the build was published
   IMAGES: oai-gnb oai-nr-cuup oai-gnb-csi oai-gnb-fhi72 oai-gnb-fhi72-csi
   # They hold the proprietary AW2S library: pushed only to the R2Lab registry, which answers only inside the Inria and

@@ -57,7 +57,7 @@ a tag never moves. Use that tag, or the digest of the record, to select an exact
 ### Runner
 
 The build needs more disk and time than a GitHub-hosted runner gives, so it runs on a self-hosted runner with the
-label `duranta-build`, on a testbed host with Docker (BuildKit), git and python3. There is no `pull_request` trigger:
+label `duranta-build`, on a testbed host with Docker (BuildKit), git, python3 and skopeo (to delete images, see below). There is no `pull_request` trigger:
 no code from a fork runs on this host. The runner is registered on this repository (Settings > Actions > Runners),
 so that no other repository of the organization uses it.
 
@@ -74,3 +74,12 @@ hold the proprietary `libori.so`, therefore go only to the R2Lab registry, under
 nodes pull them without credentials, e.g. `images.theblueprintfactory.org/r2lab/duranta/oai-gnb-aw2s:2026.w48-sha-<commit>`.
 The workflow pushes them with the repository secrets `R2LAB_REGISTRY_USER` and `R2LAB_REGISTRY_PASSWORD` (Settings >
 Secrets and variables > Actions).
+
+### Deleting images
+
+Each build adds a tag that never moves, so old builds pile up. The workflow [`prune.yml`](.github/workflows/prune.yml)
+deletes the AW2S images of the given tags from the R2Lab registry, with the same secrets (Actions > Delete images of
+the R2Lab registry > Run workflow, tags separated by spaces). It is a dry run unless `dry_run` is unchecked; it never
+deletes a manifest that a kept tag also points to, and it prints the tags left. The registry frees the disk space only
+after its garbage collection, on the server. Keep the tags of `DURANTA_IMAGES_BUILDS` in r2lab-experiments. The GHCR
+packages are deleted in their settings (Package settings > Manage versions).

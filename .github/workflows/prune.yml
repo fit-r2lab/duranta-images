@@ -1,0 +1,85 @@
+name: Delete images of the R2Lab registry
+
+# Run by hand (Actions > Delete images of the R2Lab registry > Run workflow): deletes the AW2S images of the given tags
+# from the R2Lab registry with the R2LAB_REGISTRY_* secrets (their values cannot be read back). Dry run by default.
+# The registry frees the disk space only after its garbage collection (server side).
+on:
+  workflow_dispatch:
+    inputs:
+      tags:
+        description: "Tags to delete, separated by spaces (e.g. 2026.w48-sha-<commit>)"
+        required: true
+      dry_run:
+        description: "Only show what would be deleted"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+# Not during a build: it pushes to the same registry
+concurrency:
+  group: duranta-images
+  cancel-in-progress: false
+
+env:
+  R2LAB_REGISTRY: images.theblueprintfactory.org
+  R2LAB_PREFIX: images.theblueprintfactory.org/r2lab/duranta
+  R2LAB_IMAGES: oai-gnb-aw2s oai-gnb-aw2s-csi
+
+jobs:
+  delete:
+    runs-on: [self-hosted, linux, x64, duranta-build]
+    timeout-minutes: 30
+    steps:
+      - name: Delete the images
+        env:
+          TAGS: ${{ inputs.tags }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          REGISTRY_USER: ${{ secrets.R2LAB_REGISTRY_USER }}
+          REGISTRY_PASSWORD: ${{ secrets.R2LAB_REGISTRY_PASSWORD }}
+        run: |
+          command -v skopeo > /dev/null || { echo "::error::skopeo is missing on the runner (apt install skopeo)"; exit 1; }
+          for tag in $TAGS; do
+            [[ "$tag" =~ ^[0-9]{4}\.w[0-9]{2}-sha-[0-9a-f]{40}$ ]] || { echo "::error::Invalid tag '$tag'"; exit 1; }
+          done
+          # The credentials go to a file of the job, removed at the end, rather than to command lines
+          export REGISTRY_AUTH_FILE="$RUNNER_TEMP/registry-auth.json"
+          trap 'rm -f "$REGISTRY_AUTH_FILE"' EXIT
+          printf '%s' "$REGISTRY_PASSWORD" | skopeo login -u "$REGISTRY_USER" --password-stdin "$R2LAB_REGISTRY"
+          # Digest of the manifest of a tag: sha256 of its raw bytes, as the registry computes it
+          digest_of() {
+            skopeo inspect --raw "docker://$R2LAB_PREFIX/$1" > "$RUNNER_TEMP/manifest" 2> /dev/null \
+              && sha256sum < "$RUNNER_TEMP/manifest" | cut -d' ' -f1
+          }
+          tags_of() {
+            skopeo list-tags "docker://$R2LAB_PREFIX/$1" | python3 -c 'import json, sys; print(*sorted(json.load(sys.stdin)["Tags"]))'
+          }
+          failed=0
+          for image in $R2LAB_IMAGES; do
+            # Deleting a manifest removes every tag pointing to it: the digests of the kept tags must not be deleted
+            # (an assignment, so that a failure of the tag list stops the job)
+            tags=$(tags_of "$image")
+            kept=""
+            for tag in $tags; do
+              [[ " $TAGS " == *" $tag "* ]] || kept="$kept $(digest_of "$image:$tag")"
+            done
+            for tag in $TAGS; do
+              ref="docker://$R2LAB_PREFIX/$image:$tag"
+              if ! digest=$(digest_of "$image:$tag"); then
+                echo "::warning::$image:$tag: not found"
+              elif [[ " $kept " == *" $digest "* ]]; then
+                echo "::error::$image:$tag: same manifest as a kept tag (sha256:$digest), not deleted"
+                failed=1
+              elif [ "$DRY_RUN" = "true" ]; then
+                echo "would delete $image:$tag (sha256:$digest)"
+              elif skopeo delete "$ref"; then
+                echo "deleted $image:$tag (sha256:$digest)"
+              else
+                echo "::error::$image:$tag: deletion failed"
+                failed=1
+              fi
+            done
+            echo "tags of $image: $(tags_of "$image")"
+          done
+          exit $failed

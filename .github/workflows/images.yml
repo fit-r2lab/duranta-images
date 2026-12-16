@@ -4,6 +4,10 @@ name: Build and publish images
 on:
   push:
     branches: [main]
+    # A change of the documentation or of the other workflows does not change the images: no rebuild
+    paths-ignore:
+      - "README.md"
+      - ".github/workflows/prune.yml"
   # Every night at 03:17 UTC, the systemd timer duranta-images-dispatch of the runner VM starts this workflow (no
   # input: the latest Duranta weekly tag, built once it appears). Not a schedule trigger: GitHub skips some of its runs.
   workflow_dispatch:

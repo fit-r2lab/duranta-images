@@ -205,11 +205,13 @@ jobs:
           "$VENV/bin/pip" install -q -e r2lab-experiments \
             --extra-index-url=https://gitlab.inria.fr/api/v4/projects/70914/packages/pypi/simple
           "$VENV/bin/pip" install -q --upgrade --force-reinstall --no-deps "ifran==0.0.7"
+          # slices runs its subcommands (slices-core, slices-pos...) from PATH, as do IFRAN and r2lab_experiments.ci
+          echo "$VENV/bin" >> "$GITHUB_PATH"
       # The SLICES login (slices auth login, as the runner user) expires after some days: check it before reserving
       - name: Check the SLICES login
         if: env.SKIP != 'true'
         run: |
-          if ! "$VENV/bin/slices" pos testbed use sophia > /dev/null || ! "$VENV/bin/slices" pos calendar list --json > /dev/null; then
+          if ! slices pos testbed use sophia > /dev/null || ! slices pos calendar list --json > /dev/null; then
             echo "::error::SLICES login expired or broken: on the runner VM, as the runner user, run slices auth login"
             exit 1
           fi
@@ -219,7 +221,6 @@ jobs:
           R2LAB_EMAIL: ${{ secrets.R2LAB_EMAIL }}
           R2LAB_PASSWORD: ${{ secrets.R2LAB_PASSWORD }}
         run: |
-          export PATH="$VENV/bin:$PATH"
           # the notebook stops at its first failing cell; the status file tells what happened
           papermill --cwd "$NOTEBOOK_DIR" -k python3 -p OAI_TAG "$RAN_TAG" -p IMAGE_TAG "$IMAGE_TAG" \
             "$NOTEBOOK_DIR/test.ipynb" "$NOTEBOOK_DIR/ci-oai-$IMAGE_TAG.ipynb" || true

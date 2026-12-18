@@ -40,9 +40,13 @@ jobs:
   build:
     runs-on: [self-hosted, linux, x64, duranta-build]
     timeout-minutes: 720
+    outputs:
+      ran_tag: ${{ steps.tag.outputs.ran_tag }}
+      image_tag: ${{ steps.tag.outputs.image_tag }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - name: Select the Duranta tag
+        id: tag
         env:
           INPUT_RAN_TAG: ${{ inputs.ran_tag }}
         run: |
@@ -55,6 +59,8 @@ jobs:
           [[ "$RAN_TAG" =~ ^[0-9]{4}\.w[0-9]{2}$ ]] || { echo "::error::Invalid Duranta tag '$RAN_TAG'"; exit 1; }
           echo "RAN_TAG=$RAN_TAG" >> "$GITHUB_ENV"
           echo "IMAGE_TAG=$RAN_TAG-sha-$GITHUB_SHA" >> "$GITHUB_ENV"
+          echo "ran_tag=$RAN_TAG" >> "$GITHUB_OUTPUT"
+          echo "image_tag=$RAN_TAG-sha-$GITHUB_SHA" >> "$GITHUB_OUTPUT"
       - name: Log in to GHCR
         uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4
         with:
@@ -147,3 +153,109 @@ jobs:
           for i in $R2LAB_IMAGES; do docker rmi "$R2LAB_PREFIX/$i:$IMAGE_TAG" || true; done
           rm -rf "$RUNNER_TEMP/duranta-images-work"
           docker builder prune --force --filter until=168h
+
+  # Test of the published images on R2Lab: notebooks/ci-oai of r2lab-experiments (AW2S gNB, then F1 handover between
+  # the two Benetel DUs). A test postponed because the testbed is taken (status busy) is run again by the next nightly
+  # build, which finds the images published and comes here again, until the test of this IMAGE_TAG has passed.
+  test:
+    needs: build
+    runs-on: [self-hosted, linux, x64, duranta-build]
+    timeout-minutes: 180
+    env:
+      RAN_TAG: ${{ needs.build.outputs.ran_tag }}
+      IMAGE_TAG: ${{ needs.build.outputs.image_tag }}
+      NOTEBOOK_DIR: r2lab-experiments/notebooks/ci-oai
+      # slices-cli-pos 2.5.56 (the latest) requires slices-clientlib-core 5.6.0, slices-cli 2026.2.0 requires 7.0.3:
+      # the last set that works together
+      SLICES_PACKAGES: >-
+        slices-cli==2026.1.4 slices-cli-core==1.2.6 slices-cli-bi==2.2.1 slices-cli-ai==1.1.0
+        slices-clientlib-core==5.6.0 slices-clientlib-bi==6.1.1 slices-clientlib-aiis==1.0.0
+      SLICES_POS_PACKAGE: slices-cli-pos==2.5.56
+    steps:
+      - name: Skip a test that has passed
+        run: |
+          # passed tests, kept on the runner VM across workflow runs; venv of the notebook, new for each run
+          PASSED_DIR="$HOME/duranta-images-tests"
+          echo "PASSED_DIR=$PASSED_DIR" >> "$GITHUB_ENV"
+          echo "VENV=$RUNNER_TEMP/ci-oai-venv" >> "$GITHUB_ENV"
+          mkdir -p "$PASSED_DIR"
+          if [ -f "$PASSED_DIR/$IMAGE_TAG.passed" ]; then
+            echo "::notice::$IMAGE_TAG: test passed on $(cat "$PASSED_DIR/$IMAGE_TAG.passed"), not run again"
+            echo "SKIP=true" >> "$GITHUB_ENV"
+          fi
+      - name: Check out r2lab-experiments
+        if: env.SKIP != 'true'
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: fit-r2lab/r2lab-experiments
+          ref: develop
+          path: r2lab-experiments
+      # Same packages as the notebook installs (r2lab-experiments with NADOR, then IFRAN 0.0.7), here too so that the
+      # release step works after a failure at any cell
+      - name: Prepare the notebook environment
+        if: env.SKIP != 'true'
+        run: |
+          rm -rf "$VENV"
+          python3 -m venv "$VENV"
+          read -ra slices_packages <<< "$SLICES_PACKAGES"
+          "$VENV/bin/pip" install -q --extra-index-url=https://doc.slices-ri.eu/pypi/ "${slices_packages[@]}"
+          "$VENV/bin/pip" install -q --index-url https://gitlab.inria.fr/api/v4/projects/68732/packages/pypi/simple \
+            --extra-index-url https://doc.slices-ri.eu/pypi/ "$SLICES_POS_PACKAGE"
+          "$VENV/bin/pip" install -q papermill "ipykernel>=6,<8"
+          "$VENV/bin/pip" install -q -e r2lab-experiments \
+            --extra-index-url=https://gitlab.inria.fr/api/v4/projects/70914/packages/pypi/simple
+          "$VENV/bin/pip" install -q --upgrade --force-reinstall --no-deps "ifran==0.0.7"
+      # The SLICES login (slices auth login, as the runner user) expires after some days: check it before reserving
+      - name: Check the SLICES login
+        if: env.SKIP != 'true'
+        run: |
+          if ! "$VENV/bin/slices" pos testbed use sophia > /dev/null || ! "$VENV/bin/slices" pos calendar list --json > /dev/null; then
+            echo "::error::SLICES login expired or broken: on the runner VM, as the runner user, run slices auth login"
+            exit 1
+          fi
+      - name: Run the test notebook
+        if: env.SKIP != 'true'
+        env:
+          R2LAB_EMAIL: ${{ secrets.R2LAB_EMAIL }}
+          R2LAB_PASSWORD: ${{ secrets.R2LAB_PASSWORD }}
+        run: |
+          export PATH="$VENV/bin:$PATH"
+          # the notebook stops at its first failing cell; the status file tells what happened
+          papermill --cwd "$NOTEBOOK_DIR" -k python3 -p OAI_TAG "$RAN_TAG" -p IMAGE_TAG "$IMAGE_TAG" \
+            "$NOTEBOOK_DIR/test.ipynb" "$NOTEBOOK_DIR/ci-oai-$IMAGE_TAG.ipynb" || true
+      - name: Release the testbed
+        if: always() && env.SKIP != 'true'
+        env:
+          R2LAB_EMAIL: ${{ secrets.R2LAB_EMAIL }}
+          R2LAB_PASSWORD: ${{ secrets.R2LAB_PASSWORD }}
+        run: |
+          cd "$NOTEBOOK_DIR"
+          "$VENV/bin/python" -m r2lab_experiments.ci release .
+      - name: Save the test notebook and status
+        if: always() && env.SKIP != 'true'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: test-${{ env.IMAGE_TAG }}-${{ github.run_id }}
+          # not the saved models (ci_*model.yaml): they hold credentials
+          path: |
+            ${{ env.NOTEBOOK_DIR }}/ci-oai-*.ipynb
+            ${{ env.NOTEBOOK_DIR }}/ci-status.json
+            ${{ env.NOTEBOOK_DIR }}/ci-reservations.json
+          if-no-files-found: warn
+          retention-days: 90
+      - name: Report the test status
+        if: env.SKIP != 'true'
+        run: |
+          status=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["status"])' \
+            "$NOTEBOOK_DIR/ci-status.json" 2>/dev/null || echo missing)
+          echo "Test of $IMAGE_TAG: $status" >> "$GITHUB_STEP_SUMMARY"
+          case "$status" in
+            passed)
+              date -u +%Y-%m-%dT%H:%M:%SZ > "$PASSED_DIR/$IMAGE_TAG.passed"
+              echo "::notice::$IMAGE_TAG: test passed" ;;
+            busy)
+              echo "::notice::$IMAGE_TAG: testbed taken, test postponed to the next nightly build" ;;
+            *)
+              echo "::error::$IMAGE_TAG: test failed (status $status): see the notebook in the artifact"
+              exit 1 ;;
+          esac

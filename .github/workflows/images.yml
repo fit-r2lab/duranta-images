@@ -190,6 +190,8 @@ jobs:
           repository: fit-r2lab/r2lab-experiments
           ref: develop
           path: r2lab-experiments
+          # the pull request of a passed build is pushed with R2LAB_EXPERIMENTS_TOKEN, not the token of this repository
+          persist-credentials: false
       # Same packages as the notebook installs (r2lab-experiments with NADOR, then IFRAN 0.0.7), here too so that the
       # release step works after a failure at any cell
       - name: Prepare the notebook environment
@@ -253,6 +255,7 @@ jobs:
           case "$status" in
             passed)
               date -u +%Y-%m-%dT%H:%M:%SZ > "$PASSED_DIR/$IMAGE_TAG.passed"
+              echo "TEST_PASSED=true" >> "$GITHUB_ENV"
               echo "::notice::$IMAGE_TAG: test passed" ;;
             busy)
               echo "::notice::$IMAGE_TAG: testbed taken, test postponed to the next nightly build" ;;
@@ -260,3 +263,52 @@ jobs:
               echo "::error::$IMAGE_TAG: test failed (status $status): see the notebook in the artifact"
               exit 1 ;;
           esac
+      # A passed build goes to the notebooks through a pull request on r2lab-experiments (develop): DURANTA_IMAGES_BUILDS
+      # gets RAN_TAG -> the commit of this build, replacing an older build of the same tag
+      - name: Propose the build to r2lab-experiments
+        if: env.TEST_PASSED == 'true'
+        env:
+          TOKEN: ${{ secrets.R2LAB_EXPERIMENTS_TOKEN }}
+          BUILD_SHA: ${{ github.sha }}
+        run: |
+          cd r2lab-experiments
+          python3 - "$RAN_TAG" "$BUILD_SHA" <<'EOF'
+          import re, sys
+          path, (tag, sha) = "src/r2lab_experiments/__init__.py", sys.argv[1:]
+          text = open(path).read()
+          match = re.search(r"^DURANTA_IMAGES_BUILDS = \{\n(.*?)^\}", text, re.M | re.S)
+          builds = dict(re.findall(r'^    "([^"]+)": "([0-9a-f]{40})",$', match.group(1), re.M))
+          builds[tag] = sha
+          body = "".join(f'    "{t}": "{c}",\n' for t, c in sorted(builds.items()))
+          open(path, "w").write(text[: match.start(1)] + body + text[match.end(1) :])
+          EOF
+          if git diff --quiet; then
+            echo "::notice::$RAN_TAG -> $BUILD_SHA already in DURANTA_IMAGES_BUILDS"
+            exit 0
+          fi
+          branch="duranta-images/$RAN_TAG-${BUILD_SHA:0:7}"
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "Add the $RAN_TAG duranta-images build" src/r2lab_experiments/__init__.py
+          git -c http.https://github.com/.extraheader="$auth" push -q origin "HEAD:refs/heads/$branch"
+          python3 - "$branch" > pull.json <<'EOF'
+          import json, os, sys
+          tag, image = os.environ["RAN_TAG"], os.environ["IMAGE_TAG"]
+          run = f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}"
+          print(json.dumps({
+              "title": f"Add the {tag} duranta-images build",
+              "head": sys.argv[1],
+              "base": "develop",
+              "body": f"Images {image}: test notebook (ci-oai) passed on R2Lab, {run}",
+          }))
+          EOF
+          code=$(curl -sS -o response.json -w '%{http_code}' -X POST \
+            -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.github+json" \
+            https://api.github.com/repos/fit-r2lab/r2lab-experiments/pulls -d @pull.json)
+          if [ "$code" != 201 ]; then
+            echo "::error::pull request not created (HTTP $code): $(head -c 300 response.json)"
+            exit 1
+          fi
+          url=$(python3 -c 'import json; print(json.load(open("response.json"))["html_url"])')
+          echo "::notice::$RAN_TAG: pull request $url"
+          echo "Pull request on r2lab-experiments: $url" >> "$GITHUB_STEP_SUMMARY"

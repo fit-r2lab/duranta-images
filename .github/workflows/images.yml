@@ -165,12 +165,12 @@ jobs:
       RAN_TAG: ${{ needs.build.outputs.ran_tag }}
       IMAGE_TAG: ${{ needs.build.outputs.image_tag }}
       NOTEBOOK_DIR: r2lab-experiments/notebooks/ci-oai
-      # slices-cli-pos 2.5.56 (the latest) requires slices-clientlib-core 5.6.0, slices-cli 2026.2.0 requires 7.0.3:
-      # the last set that works together
+      # slices-cli-pos pins slices-clientlib-core to the version of one slices-cli: same set as constraints-slices.txt
+      # of r2lab-experiments
       SLICES_PACKAGES: >-
-        slices-cli==2026.1.4 slices-cli-core==1.2.6 slices-cli-bi==2.2.1 slices-cli-ai==1.1.0
-        slices-clientlib-core==5.6.0 slices-clientlib-bi==6.1.1 slices-clientlib-aiis==1.0.0
-      SLICES_POS_PACKAGE: slices-cli-pos==2.5.56
+        slices-cli==2026.2.0 slices-cli-core==1.4.11 slices-cli-bi==2.4.6 slices-cli-ai==1.6.2
+        slices-clientlib-core==7.0.3 slices-clientlib-bi==7.0.2 slices-clientlib-aiis==2.1.1
+      SLICES_POS_PACKAGE: slices-cli-pos==2.5.57
     steps:
       - name: Skip a test that has passed
         run: |

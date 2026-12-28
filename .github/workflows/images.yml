@@ -218,14 +218,22 @@ jobs:
             exit 1
           fi
       - name: Run the test notebook
+        id: notebook
         if: env.SKIP != 'true'
         env:
           R2LAB_EMAIL: ${{ secrets.R2LAB_EMAIL }}
           R2LAB_PASSWORD: ${{ secrets.R2LAB_PASSWORD }}
         run: |
-          # the notebook stops at its first failing cell; the status file tells what happened
+          # A failed step of a scenario does not stop the notebook, a failed cell does; the status file tells what
+          # happened. This log shows the cells and the steps, ci-output.log the whole output.
+          notebook="$NOTEBOOK_DIR/ci-oai-$IMAGE_TAG.ipynb"
           papermill --cwd "$NOTEBOOK_DIR" -k python3 -p OAI_TAG "$RAN_TAG" -p IMAGE_TAG "$IMAGE_TAG" \
-            "$NOTEBOOK_DIR/test.ipynb" "$NOTEBOOK_DIR/ci-oai-$IMAGE_TAG.ipynb" || true
+            --log-output --no-progress-bar "$NOTEBOOK_DIR/test.ipynb" "$notebook" 2>&1 \
+            | python -m r2lab_experiments.ci_steps progress "$notebook" "$NOTEBOOK_DIR/ci-output.log" || true
+      # Failed steps as errors of the workflow (gh run view), duration of each cell in the summary page of the run
+      - name: Show the test results
+        if: always() && steps.notebook.outcome == 'success'
+        run: python -m r2lab_experiments.ci_steps report "$NOTEBOOK_DIR"
       - name: Release the testbed
         if: always() && env.SKIP != 'true'
         env:
@@ -234,7 +242,7 @@ jobs:
         run: |
           cd "$NOTEBOOK_DIR"
           "$VENV/bin/python" -m r2lab_experiments.ci release .
-      - name: Save the test notebook and status
+      - name: Save the test notebook, status and logs
         if: always() && env.SKIP != 'true'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
@@ -244,6 +252,8 @@ jobs:
             ${{ env.NOTEBOOK_DIR }}/ci-oai-*.ipynb
             ${{ env.NOTEBOOK_DIR }}/ci-status.json
             ${{ env.NOTEBOOK_DIR }}/ci-reservations.json
+            ${{ env.NOTEBOOK_DIR }}/ci-output.log
+            ${{ env.NOTEBOOK_DIR }}/ci-logs/
           if-no-files-found: warn
           retention-days: 90
       - name: Report the test status
